@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>공부 자료 대시보드</title>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f7f6fb,#17161c);--card:light-dark(#fff,#222029);--ink:light-dark(#24222c,#ecebf2);
+--mute:light-dark(#6b6878,#a9a6b6);--line:light-dark(#e6e3ee,#34313f);--acc:light-dark(#4b3fb8,#b9b0ff);
+--chip:light-dark(#eeebff,#2e2a48)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
+main{max-width:720px;margin:0 auto;padding:28px 16px 48px}
+h1{font-size:1.5rem;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 20px;font-size:.92rem}
+input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:1rem;margin-bottom:20px}
+section{margin-bottom:22px}
+h2{font-size:1rem;margin:0 0 8px;color:var(--mute);font-weight:600}
+a.item{display:flex;align-items:center;gap:12px;padding:14px 16px;margin-bottom:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;text-decoration:none;color:var(--ink)}
+a.item:hover,a.item:focus-visible{border-color:var(--acc);outline:none}
+.ico{flex:none;width:38px;height:38px;border-radius:10px;background:var(--chip);display:grid;place-items:center;font-weight:700;color:var(--acc);font-size:.8rem}
+.t{font-weight:600}
+.p{color:var(--mute);font-size:.8rem;word-break:break-all}
+.note{color:var(--mute);font-size:.82rem;margin-top:24px}
+.empty{color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<h1>공부 자료 대시보드</h1>
+<p class="sub">study-materials 저장소에 올라온 페이지를 한곳에서 열어요.</p>
+<input id="q" type="search" placeholder="자료 이름으로 찾기" aria-label="자료 찾기">
+<div id="list"><p class="empty">목록을 불러오는 중이에요…</p></div>
+<p class="note" id="note"></p>
+</main>
+<script>
+const OWNER='parkjh10', REPO='study-materials', BRANCH='main';
+const BASE='https://'+OWNER+'.github.io/'+REPO+'/';
+const GROUPS={gyodae:'교대 입시',opic:'OPIc'};
+const TITLES={
+ 'gyodae/2027-gyodae-jeongsi-summary.html':'2027 교대 정시 지원 요약',
+ 'opic/opic-al-scripts.html':'OPIc AL 암기 스크립트',
+ 'opic/shadowing/index.html':'OPIc 암기·쉐도잉 듣기 세트'
+};
+const FALLBACK=Object.keys(TITLES);
+
+function toPage(p){ // .md (except README) is published as .html by GitHub Pages
+  if(/\.md$/i.test(p)) return /(^|\/)readme\.md$/i.test(p)?null:p.replace(/\.md$/i,'.html');
+  return /\.html?$/i.test(p)?p:null;
+}
+function url(p){return BASE+p.replace(/(^|\/)index\.html$/i,'$1')}
+function prettify(p){
+  if(TITLES[p]) return TITLES[p];
+  const parts=p.replace(/\.html?$/i,'').split('/');
+  let n=parts.pop(); if(n==='index'&&parts.length) n=parts[parts.length-1];
+  return n.replace(/[-_]+/g,' ');
+}
+function esc(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+let pages=[];
+function render(){
+  const q=document.getElementById('q').value.trim().toLowerCase();
+  const by={};
+  pages.filter(p=>!q||(prettify(p)+' '+p).toLowerCase().includes(q)).forEach(p=>{
+    const top=p.includes('/')?p.split('/')[0]:'';
+    (by[top]=by[top]||[]).push(p);
+  });
+  const keys=Object.keys(by).sort((a,b)=>(GROUPS[a]?0:1)-(GROUPS[b]?0:1)||a.localeCompare(b));
+  const el=document.getElementById('list');
+  if(!keys.length){el.innerHTML='<p class="empty">찾는 자료가 없어요.</p>';return}
+  el.innerHTML=keys.map(k=>'<section><h2>'+esc(GROUPS[k]||k||'기타')+'</h2>'+
+    by[k].sort().map(p=>'<a class="item" href="'+esc(url(p))+'"><span class="ico">'+(k==='opic'?'EN':k==='gyodae'?'교대':'HTML')+'</span><span><span class="t">'+esc(prettify(p))+'</span><br><span class="p">'+esc(p)+'</span></span></a>').join('')+'</section>').join('');
+}
+document.getElementById('q').addEventListener('input',render);
+(async()=>{
+  const note=document.getElementById('note');
+  try{
+    const r=await fetch('https://api.github.com/repos/'+OWNER+'/'+REPO+'/git/trees/'+BRANCH+'?recursive=1',{headers:{Accept:'application/vnd.github+json'}});
+    if(!r.ok) throw new Error(r.status);
+    const j=await r.json();
+    pages=[...new Set(j.tree.filter(x=>x.type==='blob').map(x=>toPage(x.path)).filter(Boolean))];
+    try{localStorage.setItem('sm-pages',JSON.stringify(pages))}catch(e){}
+    note.textContent='저장소에서 '+pages.length+'개 페이지를 자동으로 찾았어요.';
+  }catch(e){
+    try{pages=JSON.parse(localStorage.getItem('sm-pages')||'null')}catch(_){pages=null}
+    if(!pages||!pages.length) pages=FALLBACK.slice();
+    note.textContent='GitHub 목록을 지금 불러오지 못해서 저장해 둔 목록을 보여 드려요.';
+  }
+  render();
+})();
+</script>
+</body>
+</html>
